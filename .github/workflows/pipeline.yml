@@ -528,7 +528,8 @@ jobs:
           done
 
   # Skipped until the repository variable PRODUCTION_URL is set; the rest of the
-  # setup (server, SSH key, environment secrets) is in deploy/README.md.
+  # setup (server, SSH key, environment secrets) is in deploy/README.md. deploy.yml
+  # is the alternative for a machine with a self-hosted runner.
   deploy-production:
     name: Deploy production
     needs: staging

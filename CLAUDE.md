@@ -44,7 +44,10 @@ production needs a reviewer's approval. Staging is the production setup from
 `docs/openapi.json` and fails the stage on any 5xx. The quality gate's coverage floors are in
 `.github/scripts/quality_gate.py`. "Quality gate" and "Staging (deploy + E2E)" are
 required checks for merging into `master`; production deploys need a reviewer's
-approval in the `production` environment.
+approval in the `production` environment. `.github/workflows/deploy.yml` is the
+alternative to Deploy production's SSH for a machine with a self-hosted runner
+(off until `SELF_HOSTED_URL` is set): after a green CI/CD run on `master` and the
+same approval, it runs `deploy/deploy.sh` there.
 
 ## Layout
 

@@ -214,7 +214,9 @@ commit ─▶ Build ─┬─▶ Unit tests ─▶ Integration tests ─┬─�
 ```
 
 Pull requests run every stage up to staging. On `master` the images that pass
-staging become `latest` on GitHub Container Registry.
+staging become `latest` on GitHub Container Registry. Deploy production goes over
+SSH; [`deploy.yml`](.github/workflows/deploy.yml) deploys to a machine with a
+self-hosted runner instead ([deploy/README.md](deploy/README.md)).
 
 ## Frontend
 

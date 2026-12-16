@@ -1,0 +1,101 @@
+name: Deploy (self-hosted)
+
+# Deploys a build of the shop on the machine that runs this repository's
+# self-hosted runner, with the production setup in deploy/ (deploy/README.md,
+# "Deploying from a self-hosted runner"):
+#
+#   CI/CD passes for a push to master ─▶ approval (`production`) ─▶ on the runner:
+#     that commit's deploy/ files into the deployment directory, then deploy.sh <SHA>
+#
+# - After every CI/CD run on master that passed: its images are on GitHub Container
+#   Registry and passed staging. Only the newest commit on master deploys.
+# - By hand (Run workflow): an earlier commit on master, to roll back. Flyway
+#   migrations only move forward: check before rolling back across one.
+#
+# Off until the repository variable SELF_HOSTED_URL is set. It is the alternative to
+# pipeline.yml's Deploy production stage (SSH, PRODUCTION_URL): set one of the two.
+#
+# The repository is public and the runner is your own machine, so it only ever runs
+# this file as it is on master (workflow_run and a dispatch from master both use
+# that copy), and only deploys commits that are on master.
+on:
+  workflow_run:
+    workflows: [CI/CD]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit on master to deploy (the full SHA)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy (self-hosted)
+    # A CI/CD run counts only if it was for a push to this repository's master and
+    # passed: `branches` alone also matches a fork's pull request from a branch
+    # named master.
+    if: >-
+      vars.SELF_HOSTED_URL != '' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.SELF_HOSTED_URL }}
+    # One deployment at a time, shared with pipeline.yml's Deploy production; a
+    # newer one waiting replaces an older one waiting.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+      DIR: ${{ vars.SELF_HOSTED_DIR }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          # The whole (small) history, to check that the SHA is on master.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only a commit on master
+        id: check
+        run: |
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$SHA" HEAD; then
+            echo "::error::$SHA is not a commit on master (give the full 40-character SHA)."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            echo "::notice::master has moved on since this build; its own run deploys the newer one."
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.deploy == 'true'
+        name: Deploy
+        run: |
+          command -v docker > /dev/null || {
+            echo "::error::docker is not on the runner's PATH (deploy/README.md, Deploying from a self-hosted runner)."
+            exit 1
+          }
+          dir=${DIR:-$HOME/shop}
+          mkdir -p "$dir/release"
+          # The deploy/ files of the commit being deployed, which match its images.
+          for f in docker-compose.yml Caddyfile deploy.sh; do
+            git show "$SHA:deploy/$f" > "$dir/release/$f"
+          done
+          cd "$dir" && bash release/deploy.sh "$SHA"
+      - if: steps.check.outputs.deploy == 'true'
+        name: Check it through its URL
+        env:
+          URL: ${{ vars.SELF_HOSTED_URL }}
+        run: |
+          curl -fsS -o /dev/null "$URL/"
+          curl -fsS -o /dev/null "$URL/api/v1/products"
+          echo "$URL serves $SHA."
