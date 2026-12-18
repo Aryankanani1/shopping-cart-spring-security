@@ -100,6 +100,37 @@ commit's SHA, then checks the site from outside. It runs only for the newest com
 
 The server's `.env` never leaves the server; the pipeline only changes `IMAGE_TAG`.
 
+## Deploying from a self-hosted runner
+
+The alternative to the SSH stage above, for a machine that runs a GitHub Actions
+self-hosted runner (your own computer, say): no SSH, the runner fetches its jobs
+from GitHub. [`deploy.yml`](../.github/workflows/deploy.yml):
+
+```
+push to master ─▶ CI/CD passes ─▶ you approve (production) ─▶ runner, on the machine:
+                                                                that commit's deploy/ files ─▶ <dir>/release
+                                                                deploy.sh <SHA>  (rolls back if not ready)
+Actions ▸ Deploy (self-hosted) ▸ Run workflow <older SHA>  ─▶  the same, to roll back
+```
+
+1. Do the first deployment above in a directory on that machine (`~/shop` by
+   default). It needs what a server needs: DNS for `SITE_ADDRESS` with ports 80 and
+   443 forwarded to it, and a MySQL 8 it can reach (one on the machine itself is
+   `host.docker.internal` from inside Docker Desktop's containers).
+2. Register the runner (**Settings → Actions → Runners → New self-hosted runner**)
+   with the labels in the workflow's `runs-on` (`self-hosted, macOS, ARM64`), and run
+   it as a service (`./svc.sh install && ./svc.sh start`) as a user that can run
+   `docker`. If a job says `docker` isn't on its PATH, add Docker's directory to the
+   runner's `.path` file and restart it. A job waits up to 24 hours for the runner.
+3. Add the repository variable `SELF_HOSTED_URL` (`https://<your domain>`) and, if the
+   directory isn't `~/shop`, `SELF_HOSTED_DIR` (an absolute path). Leave
+   `PRODUCTION_URL` unset, or both stages deploy.
+
+The repository is public, so the runner must never run a stranger's code: keep
+**Settings → Actions → General → Require approval for all external contributors**,
+and give the runner no other job. The workflow runs only its own copy from `master`,
+and deploys only commits on `master`.
+
 ## Checking on it
 
 - `docker compose ps` — both containers up; `web` is the only one with ports.
