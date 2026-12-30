@@ -58,7 +58,7 @@
 		<!-- Not 13.0.0: it sends an empty NVD API key when none is set, so its
 		     update fails without a key (dependency-check/DependencyCheck#8715, fixed
 		     after 13.0.0). Dependabot skips 13.0.0 and will offer the next 13.x. -->
-		<dependency-check.version>12.2.2</dependency-check.version>
+		<dependency-check.version>13.1.0</dependency-check.version>
 		<jacoco.version>0.8.15</jacoco.version>
 		<!-- Not used, but part of Maven's default lifecycles, so pinned like every
 		     other plugin (the Enforcer's requirePluginVersions). -->
